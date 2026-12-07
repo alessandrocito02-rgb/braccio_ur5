@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UR5e Overlay for PowerPoint</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: transparent !important;
+      overflow: hidden;
+      user-select: none;
+      cursor: pointer;
+    }
+
+    #stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      background: transparent;
+    }
+
+    /* Binario lineare discreto in basso */
+    .track-rail {
+      position: absolute;
+      bottom: 8px;
+      left: 2%;
+      right: 2%;
+      height: 8px;
+      background: linear-gradient(180deg, rgba(30, 41, 59, 0.85) 0%, rgba(15, 23, 42, 0.95) 100%);
+      border-top: 1px solid rgba(0, 212, 255, 0.65);
+      border-bottom: 1px solid rgba(51, 65, 85, 0.8);
+      border-radius: 4px;
+    }
+
+    #robot-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+</head>
+<body title="Clicca o premi Freccia Destra/Sinistra per animare il robot">
+  <div id="stage">
+    <div class="track-rail"></div>
+
+    <svg id="robot-svg" viewBox="0 0 1600 320" preserveAspectRatio="xMidYMax meet">
+      <defs>
+        <linearGradient id="urTitan" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#b8ae96" />
+          <stop offset="45%" stop-color="#e5dec9" />
+          <stop offset="100%" stop-color="#8c836e" />
+        </linearGradient>
+        <linearGradient id="urCapBlue" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#00d4ff" />
+          <stop offset="100%" stop-color="#0284c7" />
+        </linearGradient>
+        <filter id="tcpGlow" x="-50%" y="-50%" width="200%" height="200%">
+          <feGaussianBlur stdDeviation="5" result="blur" />
+          <feMerge>
+            <feMergeNode in="blur" />
+            <feMergeNode in="SourceGraphic" />
+          </feMerge>
+        </filter>
+      </defs>
+
+      <!-- Carrello UR5e parcheggiato a sinistra (X=110) -->
+      <g id="ur5-carriage" transform="translate(110, 304)">
+        <!-- Slitta lineare -->
+        <rect x="-48" y="-12" width="96" height="18" rx="4" fill="#1e293b" stroke="#00d4ff" stroke-width="2" />
+        <circle cx="-30" cy="3" r="4" fill="#00d4ff" />
+        <circle cx="30" cy="3" r="4" fill="#00d4ff" />
+
+        <!-- Base conica UR5e -->
+        <path d="M -30 -12 L -22 -40 L 22 -40 L 30 -12 Z" fill="url(#urTitan)" stroke="#475569" stroke-width="1.5" />
+        <rect x="-24" y="-47" width="48" height="8" rx="3" fill="url(#urCapBlue)" />
+
+        <!-- Spalla -->
+        <g id="joint-shoulder" transform="translate(0, -47) rotate(38)">
+          <circle cx="0" cy="0" r="18" fill="#1e293b" stroke="#00d4ff" stroke-width="2" />
+          <circle cx="0" cy="0" r="8" fill="url(#urCapBlue)" />
+          <rect x="-11" y="-135" width="22" height="135" rx="11" fill="url(#urTitan)" stroke="#475569" stroke-width="1.5" />
+
+          <!-- Gomito -->
+          <g id="joint-elbow" transform="translate(0, -130) rotate(-78)">
+            <circle cx="0" cy="0" r="15" fill="#1e293b" stroke="#00d4ff" stroke-width="2" />
+            <circle cx="0" cy="0" r="7" fill="url(#urCapBlue)" />
+            <rect x="-8.5" y="-115" width="17" height="115" rx="8.5" fill="url(#urTitan)" stroke="#475569" stroke-width="1.5" />
+
+            <!-- Polso & Gripper Robotiq Hand-E -->
+            <g id="joint-wrist" transform="translate(0, -112) rotate(40)">
+              <circle cx="0" cy="0" r="12" fill="#1e293b" stroke="#00d4ff" stroke-width="1.8" />
+              <rect x="-15" y="-22" width="30" height="15" rx="3" fill="#0f172a" stroke="#00d4ff" stroke-width="1.8" />
+
+              <!-- Griffe -->
+              <g id="finger-left" transform="translate(-11, -22)">
+                <rect x="-3" y="-26" width="6" height="26" rx="2" fill="#e2e8f0" stroke="#00d4ff" stroke-width="1.2" />
+              </g>
+              <g id="finger-right" transform="translate(11, -22)">
+                <rect x="-3" y="-26" width="6" height="26" rx="2" fill="#e2e8f0" stroke="#00d4ff" stroke-width="1.2" />
+              </g>
+
+              <!-- Scintilla TCP -->
+              <circle id="tcp-spark" cx="0" cy="-48" r="0" fill="#00d4ff" filter="url(#tcpGlow)" opacity="0" />
+            </g>
+          </g>
+        </g>
+      </g>
+    </svg>
+  </div>
+
+  <script>
+    const carriage = document.getElementById('ur5-carriage');
+    const shoulder = document.getElementById('joint-shoulder');
+    const elbow = document.getElementById('joint-elbow');
+    const wrist = document.getElementById('joint-wrist');
+    const fingerLeft = document.getElementById('finger-left');
+    const fingerRight = document.getElementById('finger-right');
+    const tcpSpark = document.getElementById('tcp-spark');
+
+    let isAnimating = false;
+
+    function setPose(x, sh, el, wr, open) {
+      carriage.setAttribute('transform', `translate(${x}, 304)`);
+      shoulder.setAttribute('transform', `translate(0, -47) rotate(${sh})`);
+      elbow.setAttribute('transform', `translate(0, -130) rotate(${el})`);
+      wrist.setAttribute('transform', `translate(0, -112) rotate(${wr})`);
+      const offset = open ? 13 : 5;
+      fingerLeft.setAttribute('transform', `translate(${-offset}, -22)`);
+      fingerRight.setAttribute('transform', `translate(${offset}, -22)`);
+    }
+
+    function easeInOut(t) {
+      return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    }
+
+    function animate(ms, fn) {
+      return new Promise((res) => {
+        const start = performance.now();
+        function step(now) {
+          const p = Math.min((now - start) / ms, 1);
+          fn(easeInOut(p));
+          if (p < 1) requestAnimationFrame(step);
+          else res();
+        }
+        requestAnimationFrame(step);
+      });
+    }
+
+    // Sequenza: corre a destra -> afferra -> trascina verso sinistra -> torna a riposo
+    async function runSweep(forward = true) {
+      if (isAnimating) return;
+      isAnimating = true;
+
+      const parkX = 110;
+      const startX = forward ? 1450 : 150;
+      const endX = forward ? 150 : 1450;
+      const shGrab = forward ? -25 : 25;
+      const elGrab = forward ? -35 : 35;
+      const wrGrab = forward ? -20 : 20;
+
+      // 1. Corsa al punto di presa
+      await animate(350, (t) => {
+        setPose(
+          parkX + (startX - parkX) * t,
+          38 + (shGrab - 38) * t,
+          -78 + (elGrab + 78) * t,
+          40 + (wrGrab - 40) * t,
+          true
+        );
+      });
+
+      // 2. Chiusura pinza + scintilla TCP
+      setPose(startX, shGrab, elGrab, wrGrab, false);
+      tcpSpark.setAttribute('r', '12');
+      tcpSpark.setAttribute('opacity', '0.95');
+      await new Promise((r) => setTimeout(r, 120));
+
+      // 3. Trascinamento da un lato all'altro
+      await animate(550, (t) => {
+        setPose(startX + (endX - startX) * t, shGrab, elGrab, wrGrab, false);
+      });
+
+      // 4. Rilascio e ritorno al parcheggio a sinistra
+      tcpSpark.setAttribute('r', '0');
+      tcpSpark.setAttribute('opacity', '0');
+      await animate(350, (t) => {
+        setPose(
+          endX + (parkX - endX) * t,
+          shGrab + (38 - shGrab) * t,
+          elGrab + (-78 - elGrab) * t,
+          wrGrab + (40 - wrGrab) * t,
+          true
+        );
+      });
+
+      setPose(parkX, 38, -78, 40, true);
+      isAnimating = false;
+    }
+
+    document.body.addEventListener('click', () => runSweep(true));
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === ' ') {
+        e.preventDefault();
+        runSweep(true);
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        runSweep(false);
+      }
+    });
+  </script>
+</body>
+</html>
